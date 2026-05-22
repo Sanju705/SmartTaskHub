@@ -1,0 +1,22 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="auth-card">
+    <h2>🎉 Create Account</h2>
+    <form method="POST" action="/register" class="auth-form">
+        <label>
+            👤 Username
+            <input type="text" name="username" placeholder="Choose a username" required />
+        </label>
+        <label>
+            📧 Email
+            <input type="email" name="email" placeholder="Enter your email" required />
+        </label>
+        <label>
+            🔒 Password
+            <input type="password" name="password" placeholder="Create a strong password" required />
+        </label>
+        <button class="button button-primary" type="submit">✅ Register</button>
+    </form>
+    <p class="auth-help">Already have an account? <a href="/login">🔑 Login here</a></p>
+</div>
+{% endblock %}

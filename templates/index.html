@@ -1,0 +1,297 @@
+{% extends "layout.html" %}
+{% block content %}
+<section class="dashboard-grid">
+    <div class="summary-panel">
+        <h2>📊 Analytics Summary</h2>
+        <div class="summary-cards">
+            <div class="card">
+                <span>📌 Total Tasks</span>
+                <strong id="total-tasks">{{ summary.total_tasks }}</strong>
+            </div>
+            <div class="card card-success">
+                <span>✓ Completed</span>
+                <strong id="completed-tasks">{{ summary.completed_tasks }}</strong>
+            </div>
+            <div class="card card-warning">
+                <span>⏳ Pending</span>
+                <strong id="pending-tasks">{{ summary.pending_tasks }}</strong>
+            </div>
+            <div class="card card-accent">
+                <span>📈 Completion %</span>
+                <strong id="completion-percentage">{{ summary.completion_percentage }}%</strong>
+            </div>
+        </div>
+    </div>
+
+    <div class="task-panel">
+        <h2>🆕 Add New Task</h2>
+        <form id="addTaskForm" class="task-form">
+            <label>
+                📝 Task Title
+                <input type="text" name="title" id="taskTitle" placeholder="What needs to be done?" required />
+            </label>
+            <label>
+                📄 Description
+                <textarea id="taskDescription" name="description" placeholder="Add task details..."></textarea>
+            </label>
+            <label>
+                ⚡ Priority
+                <select id="taskPriority" name="priority">
+                    <option>🔴 High</option>
+                    <option selected>🟡 Medium</option>
+                    <option>🟢 Low</option>
+                </select>
+            </label>
+            <label>
+                ✅ Status
+                <select id="taskStatus" name="status">
+                    <option selected>⏳ Pending</option>
+                    <option>⚙ In Progress</option>
+                    <option>✓ Completed</option>
+                </select>
+            </label>
+            <button class="button button-primary" type="submit">➕ Add Task</button>
+        </form>
+    </div>
+</section>
+
+<section class="task-list-section">
+    <div class="section-header">
+        <h2>📋 Task List</h2>
+        <p>✨ Real-time sync with WebSockets</p>
+    </div>
+    <div class="table-wrapper">
+        <table class="task-table">
+            <thead>
+                <tr>
+                    <th>Title</th>
+                    <th>Description</th>
+                    <th>Priority</th>
+                    <th>Status</th>
+                    <th>Created</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody id="taskTableBody">
+                {% for task in tasks %}
+                <tr data-id="{{ task.id }}">
+                    <td>{{ task.title }}</td>
+                    <td>{{ task.description }}</td>
+                    <td>{{ task.priority }}</td>
+                    <td>{{ task.status }}</td>
+                    <td>{{ task.created_at.strftime('%Y-%m-%d') }}</td>
+                    <td>
+                        <button class="button button-small" onclick="editTask({{ task.id }})">Edit</button>
+                        <button class="button button-danger button-small" onclick="deleteTask({{ task.id }})">Delete</button>
+                    </td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="6" class="empty-state">No tasks yet. Add a new task to get started.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<div id="editModal" class="modal hidden">
+    <div class="modal-content">
+        <h3>✏️ Edit Task</h3>
+        <form id="editTaskForm" class="task-form">
+            <input type="hidden" id="editTaskId" />
+            <label>
+                📝 Task Title
+                <input type="text" id="editTaskTitle" required />
+            </label>
+            <label>
+                📄 Description
+                <textarea id="editTaskDescription"></textarea>
+            </label>
+            <label>
+                ⚡ Priority
+                <select id="editTaskPriority">
+                    <option>🔴 High</option>
+                    <option>🟡 Medium</option>
+                    <option>🟢 Low</option>
+                </select>
+            </label>
+            <label>
+                ✅ Status
+                <select id="editTaskStatus">
+                    <option>⏳ Pending</option>
+                    <option>⚙ In Progress</option>
+                    <option>✓ Completed</option>
+                </select>
+            </label>
+            <div class="modal-actions">
+                <button class="button button-primary" type="submit">💾 Save</button>
+                <button class="button button-secondary" type="button" onclick="closeModal()">❌ Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const socket = io();
+const apiBase = '/api';
+
+function buildRow(task) {
+    const statusBadge = getStatusBadge(task.status);
+    const priorityBadge = getPriorityBadge(task.priority);
+    return `
+        <tr data-id="${task.id}">
+            <td><strong>${task.title}</strong></td>
+            <td>${task.description || "<em>—</em>"}</td>
+            <td>${priorityBadge}</td>
+            <td>${statusBadge}</td>
+            <td>${task.created_at.split(' ')[0]}</td>
+            <td>
+                <button class="button button-small" onclick="editTask(${task.id})">✏️ Edit</button>
+                <button class="button button-danger button-small" onclick="deleteTask(${task.id})">🗑 Delete</button>
+            </td>
+        </tr>
+    `;
+}
+
+function getStatusBadge(status) {
+    const badges = {
+        'Completed': '<span style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%); color: white; padding: 0.4rem 0.8rem; border-radius: 20px; font-size: 0.85rem; font-weight: 600; display: inline-block;">✓ Completed</span>',
+        'In Progress': '<span style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); color: white; padding: 0.4rem 0.8rem; border-radius: 20px; font-size: 0.85rem; font-weight: 600; display: inline-block;">⚙ In Progress</span>',
+        'Pending': '<span style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; padding: 0.4rem 0.8rem; border-radius: 20px; font-size: 0.85rem; font-weight: 600; display: inline-block;">⏳ Pending</span>'
+    };
+    return badges[status] || status;
+}
+
+function getPriorityBadge(priority) {
+    const badges = {
+        'High': '<span style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%); color: white; padding: 0.35rem 0.75rem; border-radius: 6px; font-size: 0.8rem; font-weight: 700; display: inline-block;">🔴 High</span>',
+        'Medium': '<span style="background: linear-gradient(135deg, #fa709a 0%, #fee140 100%); color: white; padding: 0.35rem 0.75rem; border-radius: 6px; font-size: 0.8rem; font-weight: 700; display: inline-block;">🟡 Medium</span>',
+        'Low': '<span style="background: linear-gradient(135deg, #30cfd0 0%, #330867 100%); color: white; padding: 0.35rem 0.75rem; border-radius: 6px; font-size: 0.8rem; font-weight: 700; display: inline-block;">🟢 Low</span>'
+    };
+    return badges[priority] || priority;
+}
+
+async function fetchTasks() {
+    const response = await fetch(`${apiBase}/tasks`);
+    if (!response.ok) return;
+    const tasks = await response.json();
+    const body = document.getElementById('taskTableBody');
+    if (!tasks.length) {
+        body.innerHTML = '<tr><td colspan="6" class="empty-state">No tasks yet. Add a new task to get started.</td></tr>';
+        updateSummary({ total_tasks: 0, completed_tasks: 0, pending_tasks: 0, completion_percentage: 0 });
+        return;
+    }
+    body.innerHTML = tasks.map(buildRow).join('');
+    updateAnalytics();
+}
+
+async function updateSummary(summary) {
+    document.getElementById('total-tasks').innerText = summary.total_tasks;
+    document.getElementById('completed-tasks').innerText = summary.completed_tasks;
+    document.getElementById('pending-tasks').innerText = summary.pending_tasks;
+    document.getElementById('completion-percentage').innerText = `${summary.completion_percentage}%`;
+}
+
+async function updateAnalytics() {
+    const response = await fetch(`${apiBase}/analytics`);
+    if (!response.ok) return;
+    const summary = await response.json();
+    updateSummary(summary);
+}
+
+async function addTask(event) {
+    event.preventDefault();
+    const payload = {
+        title: document.getElementById('taskTitle').value,
+        description: document.getElementById('taskDescription').value,
+        priority: document.getElementById('taskPriority').value,
+        status: document.getElementById('taskStatus').value,
+    };
+    const response = await fetch(`${apiBase}/tasks`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    });
+    if (response.ok) {
+        document.getElementById('addTaskForm').reset();
+        fetchTasks();
+        showNotification('✅ Task added successfully!', 'success');
+    } else {
+        const error = await response.json();
+        showNotification('❌ Error: ' + (error.error || 'Unknown error'), 'error');
+        console.error('Add task error:', error);
+    }
+}
+
+function showNotification(message, type) {
+    const notification = document.createElement('div');
+    notification.className = `flash flash-${type}`;
+    notification.textContent = message;
+    notification.style.cssText = 'position: fixed; top: 20px; right: 20px; z-index: 1000; max-width: 400px;';
+    document.body.appendChild(notification);
+    
+    setTimeout(() => {
+        notification.style.animation = 'slideOut 0.3s ease forwards';
+        setTimeout(() => notification.remove(), 300);
+    }, 3000);
+}
+
+function editTask(taskId) {
+    const row = document.querySelector(`tr[data-id='${taskId}']`);
+    if (!row) return;
+    document.getElementById('editTaskId').value = taskId;
+    document.getElementById('editTaskTitle').value = row.children[0].innerText;
+    document.getElementById('editTaskDescription').value = row.children[1].innerText === '-' ? '' : row.children[1].innerText;
+    document.getElementById('editTaskPriority').value = row.children[2].innerText;
+    document.getElementById('editTaskStatus').value = row.children[3].innerText;
+    document.getElementById('editModal').classList.remove('hidden');
+}
+
+function closeModal() {
+    document.getElementById('editModal').classList.add('hidden');
+}
+
+async function saveTask(event) {
+    event.preventDefault();
+    const taskId = document.getElementById('editTaskId').value;
+    const payload = {
+        title: document.getElementById('editTaskTitle').value,
+        description: document.getElementById('editTaskDescription').value,
+        priority: document.getElementById('editTaskPriority').value,
+        status: document.getElementById('editTaskStatus').value,
+    };
+    const response = await fetch(`${apiBase}/tasks/${taskId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+    });
+    if (response.ok) {
+        closeModal();
+        fetchTasks();
+    }
+}
+
+async function deleteTask(taskId) {
+    if (!confirm('Delete this task?')) return;
+    const response = await fetch(`${apiBase}/tasks/${taskId}`, { method: 'DELETE' });
+    if (response.ok) {
+        fetchTasks();
+    }
+}
+
+socket.on('connect', () => {
+    console.log('Connected to live updates');
+});
+
+socket.on('task_update', () => {
+    fetchTasks();
+});
+
+document.getElementById('addTaskForm').addEventListener('submit', addTask);
+document.getElementById('editTaskForm').addEventListener('submit', saveTask);
+fetchTasks();
+</script>
+{% endblock %}

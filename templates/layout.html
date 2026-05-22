@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Smart Task Manager</title>
+    <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+    <div class="app-shell">
+        <header class="topbar">
+            <div class="brand"><a href="/">📋 Smart Task Manager</a></div>
+            {% if user %}
+            <div class="nav-actions">
+                <span class="user-info">👤 {{ user.username }}</span>
+                <a class="button button-secondary" href="/logout">Logout</a>
+            </div>
+            {% endif %}
+        </header>
+
+        <main class="page-body">
+            {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+            <div class="flash-grid">
+                {% for category, message in messages %}
+                <div class="flash flash-{{ category }}">
+                    {% if category == 'success' %}✓{% else %}⚠{% endif %} {{ message }}
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+            {% endwith %}
+
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>
